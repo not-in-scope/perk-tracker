@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { addUsage, emptyVault, removeUsage, updateSettings } from '../site/lib/vault.js';
+
+const entry = { id: 'a1', perkId: 'lyft', periodKey: '2026-12', amount: 10, date: '2026-12-03' };
+
+test('an empty vault has settings and no usage', () => {
+  assert.deepEqual(emptyVault(), { version: 1, settings: { anniversary: '09-01' }, usage: [] });
+});
+
+test('addUsage returns a new vault and leaves the old one alone', () => {
+  const before = emptyVault();
+  const after = addUsage(before, entry);
+  assert.deepEqual(after.usage, [entry]);
+  assert.deepEqual(before.usage, []);
+});
+
+test('removeUsage drops the entry with that id', () => {
+  const vault = addUsage(addUsage(emptyVault(), entry), { ...entry, id: 'a2' });
+  assert.deepEqual(removeUsage(vault, 'a1').usage.map((u) => u.id), ['a2']);
+});
+
+test('updateSettings merges a patch', () => {
+  assert.deepEqual(updateSettings(emptyVault(), { anniversary: '09-15' }).settings, { anniversary: '09-15' });
+});
