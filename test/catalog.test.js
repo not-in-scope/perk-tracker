@@ -20,6 +20,32 @@ test('every perk has a unique id, a name, and a positive amount', () => {
   }
 });
 
+test('optional end dates and per-use caps are well formed', () => {
+  for (const p of catalog.perks) {
+    if ('ends' in p) assert.match(p.ends, /^\d{4}-\d{2}-\d{2}$/, p.id);
+    if ('maxPerUse' in p) {
+      assert.equal(typeof p.maxPerUse, 'number', p.id);
+      assert.equal(p.maxPerUse > 0 && p.maxPerUse <= p.amount, true, p.id);
+    }
+  }
+});
+
+test('the catalog carries the known end dates and the per-stay cap', () => {
+  const byId = Object.fromEntries(catalog.perks.map((p) => [p.id, p]));
+  const ends = Object.fromEntries(catalog.perks.filter((p) => 'ends' in p).map((p) => [p.id, p.ends]));
+  assert.deepEqual(ends, {
+    'csr-lyft': '2027-09-30',
+    'csr-doordash': '2029-12-31',
+    'csr-doordash-other': '2029-12-31',
+    'csr-peloton': '2027-12-31',
+    'csr-stubhub': '2027-12-31',
+    'csr-select-hotels': '2026-12-31',
+  });
+  assert.equal(byId['csr-edit'].maxPerUse, 250);
+  assert.equal(byId['csr-edit'].name, 'The Edit hotel credit');
+  assert.equal('csr-doordash-restaurant' in byId, false);
+});
+
 test('every perk has a period the code understands', () => {
   for (const p of catalog.perks) {
     if (p.period === 'rolling') {

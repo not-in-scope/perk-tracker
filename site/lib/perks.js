@@ -38,7 +38,14 @@ export function perkStatus(perk, vault, today) {
 }
 
 export function allStatuses(catalog, vault, today) {
-  return catalog.perks.map((perk) => perkStatus(perk, vault, today));
+  return catalog.perks
+    .filter((perk) => !perk.ends || today <= perk.ends)
+    .map((perk) => perkStatus(perk, vault, today));
+}
+
+export function defaultUseAmount(status) {
+  if (status.rolling) return status.perk.amount;
+  return Math.min(status.remaining, status.perk.maxPerUse ?? status.remaining);
 }
 
 export function expiringSoon(statuses, withinDays = 30) {

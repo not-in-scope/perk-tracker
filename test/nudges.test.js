@@ -41,6 +41,19 @@ test('rolling credits never get nudges', () => {
   assert.equal(plan.clearPrefixes.some((p) => p.includes(':entry:')), false);
 });
 
+test('a credit that has ended gets no nudge', () => {
+  const promo = { id: 'promo', name: 'Promo credit', amount: 25, period: 'monthly', anchor: 'calendar', ends: '2026-12-31' };
+  const withPromo = { ...catalog, perks: [...catalog.perks, promo] };
+
+  const before = planNudges(withPromo, vaultWith(), '2026-12-17');
+  assert.equal(before.create.some((n) => n.tag === 'perk-tracker:promo:2026-12:24th'), true);
+
+  const after = planNudges(withPromo, vaultWith(), '2027-01-17');
+  assert.equal(after.create.some((n) => n.tag === 'perk-tracker:lyft:2027-01:24th'), true);
+  assert.equal(after.create.some((n) => n.tag.includes(':promo:')), false);
+  assert.equal(after.clearPrefixes.some((p) => p.includes(':promo:')), false);
+});
+
 test('nudges are sorted by date', () => {
   const dates = planNudges(catalog, vaultWith(), '2026-12-17', 14).create.map((n) => n.date);
   assert.deepEqual(dates, [...dates].sort());

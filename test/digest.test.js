@@ -33,6 +33,19 @@ test('the digest lists unused credits, rolling credits, and the card year total'
   });
 });
 
+test('the digest leaves out a credit that has ended', () => {
+  const promo = { id: 'promo', name: 'Promo credit', amount: 25, period: 'monthly', anchor: 'calendar', ends: '2026-12-31' };
+  const withPromo = { ...catalog, perks: [...catalog.perks, promo] };
+
+  const before = buildDigest(withPromo, vaultWith(), '2026-12-21');
+  assert.equal(before.body.includes('- Promo credit: $25 left, use by Dec 31 (10 days)'), true);
+  assert.equal(before.subject, 'Perk tracker: 4 unused credits');
+
+  const after = buildDigest(withPromo, vaultWith(), '2027-01-21');
+  assert.equal(after.body.includes('Promo credit'), false);
+  assert.equal(after.subject, 'Perk tracker: 3 unused credits');
+});
+
 test('the digest says so when nothing is unused', () => {
   const vault = vaultWith([
     use('lyft', '2026-12', 10, '2026-12-03'),

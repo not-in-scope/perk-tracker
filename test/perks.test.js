@@ -1,11 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  allStatuses, expiringSoon, feeCaptured, makeUsage, money, perkStatus,
+  allStatuses, defaultUseAmount, expiringSoon, feeCaptured, makeUsage, money, perkStatus,
 } from '../site/lib/perks.js';
 import { catalog, perk, use, vaultWith } from './fixtures.js';
 
 const TODAY = '2026-12-09';
+
+const promo = { id: 'promo', name: 'Promo credit', amount: 25, period: 'monthly', anchor: 'calendar', ends: '2026-12-31' };
+const withPromo = { ...catalog, perks: [...catalog.perks, promo] };
+
+test('allStatuses keeps a credit through its end date and leaves it out afterwards', () => {
+  const ids = (today) => allStatuses(withPromo, vaultWith(), today).map((s) => s.perk.id);
+  assert.deepEqual(ids('2026-12-31'), ['lyft', 'dining', 'travel', 'entry', 'promo']);
+  assert.deepEqual(ids('2027-01-01'), ['lyft', 'dining', 'travel', 'entry']);
+});
+
+test('feeCaptured still counts card-year usage of a credit that has ended', () => {
+  const vault = vaultWith([use('promo', '2026-12', 25, '2026-12-03')]);
+  assert.equal(allStatuses(withPromo, vault, '2027-01-21').some((s) => s.perk.id === 'promo'), false);
+  assert.equal(feeCaptured(withPromo, vault, '2027-01-21').captured, 25);
+});
+
+test('defaultUseAmount is the full amount for a rolling credit', () => {
+  assert.equal(defaultUseAmount(perkStatus(perk('entry'), vaultWith(), TODAY)), 120);
+});
+
+test('defaultUseAmount is what remains, capped by the per-use limit', () => {
+  const hotel = { id: 'hotel', name: 'Hotel credit', amount: 500, period: 'annual', anchor: 'calendar', maxPerUse: 250 };
+  const amountAfter = (used) => {
+    const usage = used > 0 ? [use('hotel', '2026', used, '2026-03-01')] : [];
+    return defaultUseAmount(perkStatus(hotel, vaultWith(usage), TODAY));
+  };
+  assert.equal(amountAfter(0), 250);
+  assert.equal(amountAfter(250), 250);
+  assert.equal(amountAfter(400), 100);
+
+  const dining = vaultWith([use('dining', '2026-H2', 72.4, '2026-11-20')]);
+  assert.equal(defaultUseAmount(perkStatus(perk('dining'), dining, TODAY)), 77.6);
+});
 
 test('an unused credit has its full amount remaining', () => {
   const s = perkStatus(perk('lyft'), vaultWith(), TODAY);
