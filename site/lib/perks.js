@@ -18,7 +18,13 @@ export function perkStatus(perk, vault, today) {
   }
 
   const period = currentPeriod(perk, today, vault.settings.anniversary);
-  const entries = mine.filter((u) => u.periodKey === period.key);
+
+  // The card year moves with the anniversary setting, so its usage is matched by date.
+  const inPeriod = perk.anchor === 'anniversary'
+    ? (u) => u.date >= period.start && u.date <= period.end
+    : (u) => u.periodKey === period.key;
+
+  const entries = mine.filter(inPeriod);
   const used = round2(entries.reduce((sum, u) => sum + u.amount, 0));
   return {
     perk,
@@ -51,6 +57,9 @@ export function feeCaptured(catalog, vault, today) {
 }
 
 export function makeUsage(perk, amount, today, anniversary, id) {
+  const value = Number(amount);
+  if (!Number.isFinite(value) || value <= 0) throw new Error('Amount must be a positive number');
+
   const period = currentPeriod(perk, today, anniversary);
-  return { id, perkId: perk.id, periodKey: period ? period.key : null, amount, date: today };
+  return { id, perkId: perk.id, periodKey: period ? period.key : null, amount: value, date: today };
 }

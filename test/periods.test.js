@@ -39,6 +39,17 @@ test('card year starts on the anniversary', () => {
   assert.equal(currentPeriod(cardYear, '2026-09-15', '09-15').key, 'CY2026');
 });
 
+test('a Feb 29 anniversary falls on Feb 28 in years without a leap day', () => {
+  assert.deepEqual(currentPeriod(cardYear, '2027-03-01', '02-29'), {
+    key: 'CY2027', start: '2027-02-28', end: '2028-02-28',
+  });
+  assert.deepEqual(currentPeriod(cardYear, '2028-03-01', '02-29'), {
+    key: 'CY2028', start: '2028-02-29', end: '2029-02-27',
+  });
+  assert.equal(currentPeriod(cardYear, '2027-02-28', '02-29').start, '2027-02-28');
+  assert.equal(currentPeriod(cardYear, '2028-02-28', '02-29').start, '2027-02-28');
+});
+
 test('a rolling credit has no period', () => {
   assert.equal(currentPeriod({ period: 'rolling' }, '2026-12-09'), null);
 });

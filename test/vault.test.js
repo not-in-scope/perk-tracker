@@ -15,11 +15,23 @@ test('addUsage returns a new vault and leaves the old one alone', () => {
   assert.deepEqual(before.usage, []);
 });
 
-test('removeUsage drops the entry with that id', () => {
+test('removeUsage drops the entry with that id and leaves the old vault alone', () => {
   const vault = addUsage(addUsage(emptyVault(), entry), { ...entry, id: 'a2' });
+  const before = structuredClone(vault);
   assert.deepEqual(removeUsage(vault, 'a1').usage.map((u) => u.id), ['a2']);
+  assert.deepEqual(vault, before);
 });
 
 test('updateSettings merges a patch', () => {
   assert.deepEqual(updateSettings(emptyVault(), { anniversary: '09-15' }).settings, { anniversary: '09-15' });
+});
+
+test('updateSettings keeps keys the patch does not name and leaves the old vault alone', () => {
+  const vault = emptyVault();
+  const before = structuredClone(vault);
+  const once = updateSettings(vault, { timeZone: 'America/Los_Angeles' });
+  const twice = updateSettings(once, { anniversary: '09-15' });
+  assert.deepEqual(twice.settings, { anniversary: '09-15', timeZone: 'America/Los_Angeles' });
+  assert.deepEqual(once.settings, { anniversary: '09-01', timeZone: 'America/Los_Angeles' });
+  assert.deepEqual(vault, before);
 });

@@ -68,11 +68,15 @@ export function currentPeriod(perk, today, anniversary = '01-01') {
       return { key: `${y}`, start: toIso(y, 1, 1), end: toIso(y, 12, 31) };
     }
     const [am, ad] = anniversary.split('-').map(Number);
-    const startYear = today >= toIso(y, am, ad) ? y : y - 1;
+
+    // A Feb 29 anniversary falls on Feb 28 in years without a leap day.
+    const startIn = (year) => toIso(year, am, am === 2 && ad === 29 && !isLeap(year) ? 28 : ad);
+
+    const startYear = today >= startIn(y) ? y : y - 1;
     return {
       key: `CY${startYear}`,
-      start: toIso(startYear, am, ad),
-      end: addDays(toIso(startYear + 1, am, ad), -1),
+      start: startIn(startYear),
+      end: addDays(startIn(startYear + 1), -1),
     };
   }
 

@@ -58,6 +58,58 @@ test('expiringSoon lists unused period credits ending within the window, soonest
   assert.deepEqual(all.map((s) => s.perk.id), ['dining', 'lyft']);
 });
 
+test('expiringSoon orders by days left before name', () => {
+  const local = {
+    fee: 795,
+    perks: [
+      { id: 'apple', name: 'Apple credit', amount: 10, period: 'monthly', anchor: 'calendar' },
+      { id: 'zebra', name: 'Zebra credit', amount: 300, period: 'annual', anchor: 'anniversary' },
+    ],
+  };
+  const statuses = allStatuses(local, vaultWith([], { anniversary: '12-20' }), TODAY);
+  const soon = expiringSoon(statuses, 30);
+  assert.deepEqual(soon.map((s) => [s.perk.id, s.daysLeft]), [['zebra', 10], ['apple', 22]]);
+});
+
+test('expiringSoon includes a credit exactly at the window edge and excludes one a day beyond', () => {
+  const local = {
+    fee: 795,
+    perks: [
+      { id: 'edge', name: 'Edge credit', amount: 10, period: 'monthly', anchor: 'calendar' },
+      { id: 'beyond', name: 'Beyond credit', amount: 300, period: 'annual', anchor: 'anniversary' },
+    ],
+  };
+  const statuses = allStatuses(local, vaultWith([], { anniversary: '01-02' }), '2026-12-01');
+  assert.deepEqual(statuses.map((s) => s.daysLeft), [30, 31]);
+  assert.deepEqual(expiringSoon(statuses, 30).map((s) => s.perk.id), ['edge']);
+});
+
+test('an anniversary credit matches usage by date, so a corrected anniversary reassigns it', () => {
+  const usage = [{ id: 'u1', perkId: 'travel', periodKey: 'CY2026', amount: 300, date: '2026-11-12' }];
+
+  const december = vaultWith(usage, { anniversary: '12-01' });
+  assert.equal(perkStatus(perk('travel'), december, TODAY).remaining, 300);
+  assert.equal(feeCaptured(catalog, december, TODAY).captured, 0);
+
+  const september = vaultWith(usage, { anniversary: '09-01' });
+  assert.equal(perkStatus(perk('travel'), september, TODAY).remaining, 0);
+  assert.equal(feeCaptured(catalog, september, TODAY).captured, 300);
+});
+
+test('a calendar credit still matches usage by period key', () => {
+  const vault = vaultWith([use('lyft', '2026-11', 10, '2026-12-03')]);
+  assert.equal(perkStatus(perk('lyft'), vault, TODAY).remaining, 10);
+});
+
+test('feeCaptured includes the first and last day of the card year and excludes the day before', () => {
+  const vault = vaultWith([
+    use('travel', 'CY2025', 1, '2026-08-31'),
+    use('travel', 'CY2026', 20, '2026-09-01'),
+    use('travel', 'CY2026', 300, '2027-08-31'),
+  ]);
+  assert.equal(feeCaptured(catalog, vault, TODAY).captured, 320);
+});
+
 test('feeCaptured sums usage dated inside the current card year', () => {
   const vault = vaultWith([
     use('travel', 'CY2025', 50, '2026-08-31'),
@@ -74,6 +126,22 @@ test('makeUsage stamps the current period key', () => {
     id: 'id1', perkId: 'lyft', periodKey: '2026-12', amount: 10, date: TODAY,
   });
   assert.equal(makeUsage(perk('entry'), 120, TODAY, '09-01', 'id2').periodKey, null);
+});
+
+test('makeUsage stores the amount as a number', () => {
+  const entry = makeUsage(perk('lyft'), '4', TODAY, '09-01', 'id1');
+  assert.equal(entry.amount, 4);
+  assert.equal(typeof entry.amount, 'number');
+});
+
+test('makeUsage refuses an amount that is not a positive number', () => {
+  for (const bad of [0, -1, 'abc']) {
+    assert.throws(
+      () => makeUsage(perk('lyft'), bad, TODAY, '09-01', 'id1'),
+      { name: 'Error', message: 'Amount must be a positive number' },
+      String(bad),
+    );
+  }
 });
 
 test('money formats whole and fractional dollars', () => {
