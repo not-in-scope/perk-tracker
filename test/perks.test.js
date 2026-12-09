@@ -16,6 +16,22 @@ test('allStatuses keeps a credit through its end date and leaves it out afterwar
   assert.deepEqual(ids('2027-01-01'), ['lyft', 'dining', 'travel', 'entry']);
 });
 
+test('a credit that ends inside its period has that end date as its deadline', () => {
+  const tickets = { id: 'tickets', name: 'Tickets credit', amount: 150, period: 'semiannual', anchor: 'calendar', ends: '2027-10-31' };
+  const vault = vaultWith([use('tickets', '2027-H2', 50, '2027-08-02')]);
+  const s = perkStatus(tickets, vault, '2027-10-25');
+  assert.deepEqual(s.period, { key: '2027-H2', start: '2027-07-01', end: '2027-10-31' });
+  assert.equal(s.daysLeft, 6);
+  assert.equal(s.remaining, 100);
+});
+
+test('an end date on or after the last day of the period leaves the period alone', () => {
+  const later = { ...promo, ends: '2027-03-15' };
+  assert.equal(perkStatus(promo, vaultWith(), TODAY).period.end, '2026-12-31');
+  assert.equal(perkStatus(later, vaultWith(), TODAY).period.end, '2026-12-31');
+  assert.equal(perkStatus(later, vaultWith(), TODAY).daysLeft, 22);
+});
+
 test('feeCaptured still counts card-year usage of a credit that has ended', () => {
   const vault = vaultWith([use('promo', '2026-12', 25, '2026-12-03')]);
   assert.equal(allStatuses(withPromo, vault, '2027-01-21').some((s) => s.perk.id === 'promo'), false);

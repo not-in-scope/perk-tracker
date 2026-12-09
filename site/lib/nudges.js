@@ -6,7 +6,7 @@ function nudgesFor(status) {
 
   const { perk, period, remaining } = status;
   const title = `Use ${money(remaining)} ${perk.name} by ${prettyDate(period.end)}`;
-  const nudge = (date, label) => ({ date, title, tag: `perk-tracker:${perk.id}:${period.key}:${label}` });
+  const nudge = (date, label) => ({ date, title, tag: `perk-tracker:${perk.id}:${period.end}:${label}` });
 
   if (perk.period === 'monthly') {
     const { y, m } = parseDate(period.start);
@@ -16,19 +16,19 @@ function nudgesFor(status) {
 }
 
 // create lists nudges dated from today through today + windowDays.
-// clearPrefixes lists tag prefixes whose calendar events should be deleted.
-export function planNudges(catalog, vault, today, windowDays = 8) {
-  const statuses = allStatuses(catalog, vault, today);
-  const last = addDays(today, windowDays);
+// keep lists the tags of nudges dated from today through today + keepDays.
+// A calendar event in that range whose tag is missing from keep should be deleted.
+export function planNudges(catalog, vault, today, windowDays = 8, keepDays = 40) {
+  const nudges = allStatuses(catalog, vault, today).flatMap(nudgesFor);
+  const through = (days) => {
+    const last = addDays(today, days);
+    return nudges.filter((n) => n.date >= today && n.date <= last);
+  };
 
-  const create = statuses
-    .flatMap(nudgesFor)
-    .filter((n) => n.date >= today && n.date <= last)
+  const create = through(windowDays)
     .sort((a, b) => a.date.localeCompare(b.date) || a.tag.localeCompare(b.tag));
 
-  const clearPrefixes = statuses
-    .filter((s) => !s.rolling && s.remaining <= 0)
-    .map((s) => `perk-tracker:${s.perk.id}:${s.period.key}:`);
+  const keep = through(keepDays).map((n) => n.tag).sort();
 
-  return { create, clearPrefixes };
+  return { create, keep };
 }

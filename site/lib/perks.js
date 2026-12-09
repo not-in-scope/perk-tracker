@@ -17,7 +17,10 @@ export function perkStatus(perk, vault, today) {
     return { perk, rolling: true, available, returns: available ? null : returns, entries };
   }
 
-  const period = currentPeriod(perk, today, vault.settings.anniversary);
+  const full = currentPeriod(perk, today, vault.settings.anniversary);
+
+  // A credit that ends inside its period is due on its end date.
+  const period = perk.ends && perk.ends < full.end ? { ...full, end: perk.ends } : full;
 
   // The card year moves with the anniversary setting, so its usage is matched by date.
   const inPeriod = perk.anchor === 'anniversary'

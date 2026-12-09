@@ -46,6 +46,19 @@ test('the digest leaves out a credit that has ended', () => {
   assert.equal(after.subject, 'Perk tracker: 3 unused credits');
 });
 
+test('the digest counts one day in the singular', () => {
+  const lyftLine = (today) => buildDigest(catalog, vaultWith(), today).body.split('\n').find((line) => line.includes('Lyft'));
+  assert.equal(lyftLine('2026-12-29'), '- Lyft credit: $10 left, use by Dec 31 (2 days)');
+  assert.equal(lyftLine('2026-12-30'), '- Lyft credit: $10 left, use by Dec 31 (1 day)');
+  assert.equal(lyftLine('2026-12-31'), '- Lyft credit: $10 left, use by Dec 31 (0 days)');
+});
+
+test('the digest gives the end date of a credit that ends inside its period', () => {
+  const tickets = { id: 'tickets', name: 'Tickets credit', amount: 150, period: 'semiannual', anchor: 'calendar', ends: '2027-10-31' };
+  const digest = buildDigest({ ...catalog, perks: [tickets] }, vaultWith(), '2027-10-25');
+  assert.equal(digest.body.includes('- Tickets credit: $150 left, use by Oct 31 (6 days)'), true);
+});
+
 test('the digest says so when nothing is unused', () => {
   const vault = vaultWith([
     use('lyft', '2026-12', 10, '2026-12-03'),

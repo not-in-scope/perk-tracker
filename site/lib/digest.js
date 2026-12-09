@@ -18,7 +18,7 @@ export function buildDigest(catalog, vault, today) {
 
   if (unused.length === 0) lines.push('Every credit in its current period is used.');
   for (const s of unused) {
-    lines.push(`- ${s.perk.name}: ${money(s.remaining)} left, use by ${prettyDate(s.period.end)} (${s.daysLeft} days)`);
+    lines.push(`- ${s.perk.name}: ${money(s.remaining)} left, use by ${prettyDate(s.period.end)} (${s.daysLeft} ${s.daysLeft === 1 ? 'day' : 'days'})`);
   }
 
   if (available.length > 0) {
