@@ -13,3 +13,13 @@ export function removeUsage(vault, usageId) {
 export function updateSettings(vault, patch) {
   return { ...vault, settings: { ...vault.settings, ...patch } };
 }
+
+// Older vaults have no activated list.
+export function activatedIds(vault) {
+  return Array.isArray(vault.activated) ? vault.activated : [];
+}
+
+export function setActivated(vault, id, on) {
+  const others = activatedIds(vault).filter((x) => x !== id);
+  return { ...vault, activated: on ? [...others, id] : others };
+}

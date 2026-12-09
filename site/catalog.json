@@ -12,5 +12,15 @@
     { "id": "csr-select-hotels", "name": "Select hotels credit (2026 only)", "amount": 250, "period": "annual", "anchor": "calendar", "ends": "2026-12-31" },
     { "id": "csr-travel", "name": "Travel credit", "amount": 300, "period": "annual", "anchor": "anniversary" },
     { "id": "csr-global-entry", "name": "Global Entry fee credit", "amount": 120, "period": "rolling", "rollingYears": 4, "anchor": "calendar" }
+  ],
+  "activations": [
+    { "id": "act-apple", "name": "Apple TV and Apple Music", "note": "Activate each one on chase.com or in the Chase app.", "deadline": "2027-06-22" },
+    { "id": "act-dashpass", "name": "DashPass membership", "note": "Add the card in DoorDash, then activate. The DoorDash promos need it.", "deadline": "2029-12-31" },
+    { "id": "act-lyft", "name": "Lyft credit", "note": "Add the card as a payment method in the Lyft app." },
+    { "id": "act-stubhub", "name": "StubHub credit", "note": "Activate on chase.com or in the Chase app before you buy." },
+    { "id": "act-peloton", "name": "Peloton credit", "note": "Activate on chase.com or in the Chase app." },
+    { "id": "act-opentable", "name": "Exclusive Tables on OpenTable", "note": "Verify the card in the OpenTable app." },
+    { "id": "act-ihg", "name": "IHG Platinum Elite status", "note": "Link your IHG One Rewards account on chase.com. The status runs through Dec 31, 2027.", "ends": "2027-12-31" },
+    { "id": "act-priority-pass", "name": "Priority Pass digital card", "note": "Set up the Priority Pass app. Lounges do not accept a card in a phone wallet." }
   ]
 }

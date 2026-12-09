@@ -4,7 +4,7 @@ import { addDays, prettyDate, todayIso } from './lib/periods.js';
 import { allStatuses, defaultUseAmount, expiringSoon, feeCaptured, makeUsage, money } from './lib/perks.js';
 import { AuthError, createStore } from './lib/store.js';
 import { anniversaryOk, tokenOk } from './lib/validate.js';
-import { addUsage, removeUsage, updateSettings } from './lib/vault.js';
+import { activatedIds, addUsage, removeUsage, setActivated, updateSettings } from './lib/vault.js';
 
 const app = document.getElementById('app');
 
@@ -81,16 +81,31 @@ function showSetup(message = '', token = '') {
   closeVault();
   app.innerHTML = `
     ${masthead()}
-    <form id="setup" class="card">
-      <h2>Open your tracker</h2>
-      <p class="muted">Enter the GitHub token and passphrase for your saved credits. This browser keeps both.</p>
+    <form id="setup" class="card setup-card">
+      <div class="setup-head">
+        <h2>Open your tracker</h2>
+        <p>Saved locally in this browser to unlock your encrypted vault in <code>${esc(DATA_REPO.repo)}</code>.</p>
+      </div>
       <p id="setup-error" class="error" role="alert"${message ? '' : ' hidden'}>${esc(message)}</p>
-      <label for="token">GitHub token</label>
-      <input id="token" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(token)}" required>
-      <label for="passphrase">Passphrase</label>
-      <input id="passphrase" name="password" type="password" autocomplete="current-password" required>
+      <div class="field">
+        <label for="token">GitHub token</label>
+        <div class="input-wrap">
+          <input id="token" name="username" type="password" autocomplete="username" placeholder="github_pat_..." autocapitalize="none" spellcheck="false" value="${esc(token)}" required>
+          <button type="button" class="toggle-btn" data-toggle="token" aria-pressed="false">Show</button>
+        </div>
+        <p class="hint">Fine-grained PAT with Contents read &amp; write.</p>
+      </div>
+      <div class="field">
+        <label for="passphrase">Passphrase</label>
+        <div class="input-wrap">
+          <input id="passphrase" name="password" type="password" autocomplete="current-password" placeholder="5+ random words" required>
+          <button type="button" class="toggle-btn" data-toggle="passphrase" aria-pressed="false">Show</button>
+        </div>
+        <p class="hint">At least ${MIN_PASSPHRASE_LENGTH} characters.</p>
+      </div>
       <button type="submit" class="primary wide">Open my credits</button>
-    </form>`;
+    </form>
+    <p class="setup-foot">Encrypted in your browser before anything reaches GitHub.</p>`;
 }
 
 function showFailure(message, canSignOut) {
@@ -114,7 +129,7 @@ function showFieldError(id, message) {
 async function openVaultWith(token, passphrase, stored) {
   if (!tokenOk(token)) return showSetup(MESSAGES.tokenShape, token);
 
-  app.innerHTML = '<p class="muted loading">Loading your credits</p>';
+  app.innerHTML = `${masthead()}<div class="card"><p class="muted">Loading your credits…</p></div>`;
   const candidate = createStore({ ...DATA_REPO, token, passphrase });
 
   try {
@@ -212,6 +227,29 @@ function section(title, statuses) {
   return `<section><h2>${esc(title)}</h2><ul>${statuses.map(row).join('')}</ul></section>`;
 }
 
+function activationRow(item, done) {
+  const id = esc(item.id);
+  const by = !done && item.deadline ? ` Activate by ${fullDate(item.deadline)}.` : '';
+  const side = done
+    ? `<span class="check">Done</span><button class="quiet" data-action="deactivate" data-item="${id}">Undo</button>`
+    : `<button data-action="activate" data-item="${id}">Mark done</button>`;
+  return `
+    <li class="perk${done ? ' done' : ''}">
+      <div class="top"><div class="what"><span class="name">${esc(item.name)}</span><span class="sub">${esc(item.note)}${by}</span></div><div class="amount">${side}</div></div>
+    </li>`;
+}
+
+// An open item leaves the list after its deadline or the benefit's end date.
+function activationSection(today) {
+  const done = activatedIds(store.vault);
+  const items = (catalog.activations ?? []).filter((a) => done.includes(a.id) || today <= (a.deadline ?? a.ends ?? today));
+  if (items.length === 0) return '';
+
+  const open = items.filter((a) => !done.includes(a.id));
+  const closed = items.filter((a) => done.includes(a.id));
+  return `<section><h2>Activate once</h2><ul>${[...open.map((a) => activationRow(a, false)), ...closed.map((a) => activationRow(a, true))].join('')}</ul></section>`;
+}
+
 function backupPrompt() {
   if (storage.get(KEYS.backedUp)) return '';
   return `
@@ -249,6 +287,7 @@ function render() {
     ${backupPrompt()}
     ${section('Use in the next 30 days', soon)}
     ${GROUPS.map(([period, title]) => section(title, rest.filter((s) => s.perk.period === period))).join('')}
+    ${activationSection(today)}
     <details class="card">
       <summary>Settings and backup</summary>
       <form id="settings">
@@ -327,15 +366,31 @@ function signOut() {
 }
 
 app.addEventListener('click', (event) => {
+  const toggle = event.target.closest('button[data-toggle]');
+  if (toggle) {
+    const input = document.getElementById(toggle.dataset.toggle);
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    toggle.textContent = show ? 'Hide' : 'Show';
+    toggle.setAttribute('aria-pressed', String(show));
+    return;
+  }
+
   if (saving) return;
   const button = event.target.closest('button[data-action]');
   if (!button) return;
 
-  const { action, perk: perkId } = button.dataset;
+  const { action, perk: perkId, item: itemId } = button.dataset;
   if (action === 'retry') return boot();
   if (action === 'signout') return signOut();
 
   if (!store || refreshIfStale()) return;
+
+  if (action === 'activate' || action === 'deactivate') {
+    if (!catalog.activations?.some((a) => a.id === itemId)) return render();
+    return save((vault) => setActivated(vault, itemId, action === 'activate'));
+  }
 
   const today = todayIso();
   const status = perkId ? allStatuses(catalog, store.vault, today).find((s) => s.perk.id === perkId) : null;
@@ -413,7 +468,7 @@ async function start() {
   const stored = Boolean(token && passphrase);
 
   if (!catalog) {
-    app.innerHTML = '<p class="muted loading">Loading your credits</p>';
+    app.innerHTML = `${masthead()}<div class="card"><p class="muted">Loading your credits…</p></div>`;
     try {
       const res = await fetch('catalog.json');
       if (!res.ok) throw new Error('catalog');
