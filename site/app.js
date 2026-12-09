@@ -1,6 +1,6 @@
 import { DATA_REPO } from './lib/config.js';
 import { CorruptVaultError, MIN_PASSPHRASE_LENGTH, WrongPassphraseError, passphraseOk } from './lib/crypto.js';
-import { prettyDate, todayIso } from './lib/periods.js';
+import { addDays, prettyDate, todayIso } from './lib/periods.js';
 import { allStatuses, defaultUseAmount, expiringSoon, feeCaptured, makeUsage, money } from './lib/perks.js';
 import { AuthError, createStore } from './lib/store.js';
 import { anniversaryOk, tokenOk } from './lib/validate.js';
@@ -12,9 +12,9 @@ const KEYS = { token: 'perks.token', passphrase: 'perks.passphrase', backedUp: '
 
 const MESSAGES = {
   start: 'The page could not start.',
-  load: 'The vault could not be loaded.',
-  corrupt: 'The vault file is damaged or from a newer version.',
-  passphrase: 'That passphrase did not open the vault. Nothing was changed.',
+  load: 'Your credits could not be loaded.',
+  corrupt: 'The saved file is damaged or from a newer version.',
+  passphrase: 'That passphrase did not unlock your credits. Nothing was changed.',
   rejected: 'GitHub rejected the token. Create a new token and enter it here.',
   tokenShape: 'That does not look like a GitHub token.',
   passphraseLength: `The passphrase must be at least ${MIN_PASSPHRASE_LENGTH} characters.`,
@@ -50,12 +50,25 @@ let exported = false;
 // The date the vault view was last drawn. It is null when no vault is shown.
 let renderedOn = null;
 
+const CARD_NAME = 'Chase Sapphire Reserve';
+
 const GROUPS = [
-  ['monthly', 'This month'],
-  ['semiannual', 'This half'],
-  ['annual', 'This year'],
-  ['rolling', 'When needed'],
+  ['monthly', 'Monthly credits'],
+  ['semiannual', 'Twice a year'],
+  ['annual', 'Once a year'],
+  ['rolling', 'Every few years'],
 ];
+
+const fullDate = (iso) => `${prettyDate(iso)}, ${iso.slice(0, 4)}`;
+
+function masthead(extra = '') {
+  return `
+    <header class="mast">
+      <p class="eyebrow">${esc(catalog?.card ?? CARD_NAME)}</p>
+      <h1>Card credits</h1>
+      ${extra}
+    </header>`;
+}
 
 function closeVault() {
   store = null;
@@ -67,22 +80,23 @@ function closeVault() {
 function showSetup(message = '', token = '') {
   closeVault();
   app.innerHTML = `
-    <h1>Perks</h1>
+    ${masthead()}
     <form id="setup" class="card">
-      <p>Enter the GitHub token and passphrase for your vault. This browser keeps both.</p>
+      <h2>Open your tracker</h2>
+      <p class="muted">Enter the GitHub token and passphrase for your saved credits. This browser keeps both.</p>
       <p id="setup-error" class="error" role="alert"${message ? '' : ' hidden'}>${esc(message)}</p>
       <label for="token">GitHub token</label>
       <input id="token" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(token)}" required>
       <label for="passphrase">Passphrase</label>
       <input id="passphrase" name="password" type="password" autocomplete="current-password" required>
-      <button type="submit" class="primary">Open my perks</button>
+      <button type="submit" class="primary wide">Open my credits</button>
     </form>`;
 }
 
 function showFailure(message, canSignOut) {
   closeVault();
   app.innerHTML = `
-    <h1>Perks</h1>
+    ${masthead()}
     <p class="error" role="alert">${esc(message)}</p>
     <div class="actions">
       <button class="primary" data-action="retry">Try again</button>
@@ -100,7 +114,7 @@ function showFieldError(id, message) {
 async function openVaultWith(token, passphrase, stored) {
   if (!tokenOk(token)) return showSetup(MESSAGES.tokenShape, token);
 
-  app.innerHTML = '<p class="muted">Loading your perks</p>';
+  app.innerHTML = '<p class="muted loading">Loading your credits</p>';
   const candidate = createStore({ ...DATA_REPO, token, passphrase });
 
   try {
@@ -132,37 +146,64 @@ function partialForm(status) {
     </form>`;
 }
 
+function cadence(perk) {
+  const amount = money(perk.amount);
+  if (perk.period === 'monthly') return `${amount} a month`;
+  if (perk.period === 'semiannual') return `${amount} every six months`;
+  if (perk.period === 'rolling') return `${amount} every ${perk.rollingYears} years`;
+  return perk.anchor === 'anniversary' ? `${amount} a card year` : `${amount} a calendar year`;
+}
+
 function row(status) {
-  const id = esc(status.perk.id);
-  const name = `<span class="name">${esc(status.perk.name)}</span>`;
+  const { perk } = status;
+  const id = esc(perk.id);
+  const name = `<span class="name">${esc(perk.name)}</span>`;
 
   if (status.rolling) {
-    const sub = status.available
-      ? `${money(status.perk.amount)} available`
-      : `Used. Returns ${prettyDate(status.returns)}, ${status.returns.slice(0, 4)}`;
-    const button = status.available
-      ? `<button class="primary" data-action="use" data-perk="${id}">Mark used</button>`
-      : `<button data-action="undo" data-perk="${id}">Undo</button>`;
-    return `<li class="row"><div class="what">${name}<span class="sub">${sub}</span></div><div class="actions">${button}</div></li>`;
+    const sub = status.available ? cadence(perk) : `${cadence(perk)} · returns ${fullDate(status.returns)}`;
+    const undo = `<button class="quiet" data-action="undo" data-perk="${id}">Undo</button>`;
+    const amount = status.available
+      ? `<span class="figure">${money(perk.amount)}</span><span class="cap">available</span>`
+      : `<span class="check">Used</span>${undo}`;
+    const actions = status.available
+      ? `<div class="actions"><span class="spacer"></span><button class="primary" data-action="use" data-perk="${id}">Mark used</button></div>`
+      : '';
+    return `
+      <li class="perk${status.available ? '' : ' done'}">
+        <div class="top"><div class="what">${name}<span class="sub">${sub}</span></div><div class="amount">${amount}</div></div>
+        ${actions}
+      </li>`;
   }
 
   const done = status.remaining <= 0;
-  const sub = done
-    ? `Used ${money(status.used)}`
-    : `${money(status.remaining)} left · use by ${prettyDate(status.period.end)}`;
-  const days = `${status.daysLeft} day${status.daysLeft === 1 ? '' : 's'}`;
+  const renews = !perk.ends || perk.ends > status.period.end;
+  const parts = [cadence(perk)];
+  if (done && renews) parts.push(`next credit ${prettyDate(addDays(status.period.end, 1))}`);
+  if (!done && status.used > 0) parts.push(`${money(status.used)} used`);
+  if (!done) parts.push(`use by ${prettyDate(status.period.end)}`);
+
+  const undo = status.used > 0 ? `<button class="quiet" data-action="undo" data-perk="${id}">Undo</button>` : '';
+  const amount = done
+    ? `<span class="check">Used</span>${undo}`
+    : `<span class="figure">${money(status.remaining)}</span><span class="cap">left</span>`;
+  const meter = !done && status.used > 0
+    ? `<progress class="meter" value="${status.used}" max="${perk.amount}" aria-label="${esc(perk.name)} used"></progress>`
+    : '';
+  const days = `${status.daysLeft} day${status.daysLeft === 1 ? '' : 's'} left`;
   const pill = done ? '' : `<span class="pill${status.daysLeft <= 7 ? ' urgent' : ''}">${days}</span>`;
-  const buttons = [
-    done ? '' : `<button class="primary" data-action="use" data-perk="${id}">Mark used</button>`,
-    done ? '' : `<button data-action="partial" data-perk="${id}">Log amount</button>`,
-    status.used > 0 ? `<button data-action="undo" data-perk="${id}">Undo</button>` : '',
-  ].join('');
+  const actions = done ? '' : `
+      <div class="actions">
+        ${pill}<span class="spacer"></span>${undo}
+        <button data-action="partial" data-perk="${id}">Log amount</button>
+        <button class="primary" data-action="use" data-perk="${id}">Mark used</button>
+      </div>`;
 
   return `
-    <li class="row">
-      <div class="what">${name}<span class="sub">${sub}</span></div>
-      <div class="actions">${pill}${buttons}</div>
-      ${partialFor === status.perk.id ? partialForm(status) : ''}
+    <li class="perk${done ? ' done' : ''}">
+      <div class="top"><div class="what">${name}<span class="sub">${parts.join(' · ')}</span></div><div class="amount">${amount}</div></div>
+      ${meter}
+      ${actions}
+      ${partialFor === perk.id ? partialForm(status) : ''}
     </li>`;
 }
 
@@ -174,9 +215,12 @@ function section(title, statuses) {
 function backupPrompt() {
   if (storage.get(KEYS.backedUp)) return '';
   return `
-    <div class="card">
+    <div class="card callout">
       <p>Export a backup. A lost passphrase cannot be recovered.</p>
-      ${exported ? '<button data-action="backedup">I saved the backup</button>' : ''}
+      <div class="actions">
+        <button data-action="export">Export a backup</button>
+        ${exported ? '<button class="primary" data-action="backedup">I saved the backup</button>' : ''}
+      </div>
     </div>`;
 }
 
@@ -187,28 +231,41 @@ function render() {
   const rest = statuses.filter((s) => !soon.includes(s));
   const fee = feeCaptured(catalog, store.vault, today);
 
+  const open = statuses.reduce((sum, s) => sum + (s.rolling ? 0 : s.remaining), 0);
+
+  const summary = `
+    <dl class="tally">
+      <div><dt>Left to use now</dt><dd>${money(Math.round(open * 100) / 100)}</dd></div>
+      <div><dt>Used this card year</dt><dd>${money(fee.captured)}</dd></div>
+      <div><dt>Annual fee</dt><dd>${money(fee.fee)}</dd></div>
+    </dl>
+    <progress class="meter" value="${Math.min(fee.captured, fee.fee)}" max="${fee.fee}" aria-label="Credits used against the annual fee"></progress>
+    <p class="cap">Card year ${fullDate(fee.yearStart)} to ${fullDate(fee.yearEnd)}</p>`;
+
   renderedOn = today;
   app.innerHTML = `
-    <h1>Perks</h1>
+    ${masthead(summary)}
     ${notice ? `<p class="error" role="alert">${esc(notice)}</p>` : ''}
     ${backupPrompt()}
-    ${section('Expiring soon', soon)}
+    ${section('Use in the next 30 days', soon)}
     ${GROUPS.map(([period, title]) => section(title, rest.filter((s) => s.perk.period === period))).join('')}
-    <p class="total">Used this card year: ${money(fee.captured)}. Annual fee: ${money(fee.fee)}.</p>
-    <form id="settings" class="card">
-      <div class="inline">
-        <div class="field">
-          <label for="anniversary">Card anniversary, as MM-DD</label>
-          <input id="anniversary" name="anniversary" pattern="(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])" value="${esc(store.vault.settings.anniversary)}" required>
+    <details class="card">
+      <summary>Settings and backup</summary>
+      <form id="settings">
+        <div class="inline">
+          <div class="field">
+            <label for="anniversary">Card anniversary, as MM-DD</label>
+            <input id="anniversary" name="anniversary" pattern="(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])" value="${esc(store.vault.settings.anniversary)}" required>
+          </div>
+          <button type="submit">Save</button>
         </div>
-        <button type="submit">Save</button>
+        <p id="anniversary-error" class="error" role="alert" hidden></p>
+      </form>
+      <div class="actions">
+        <button data-action="export">Export a backup</button>
+        <button data-action="signout">Sign out on this device</button>
       </div>
-      <p id="anniversary-error" class="error" role="alert" hidden></p>
-    </form>
-    <div class="actions">
-      <button data-action="export">Export a backup</button>
-      <button data-action="signout">Sign out on this device</button>
-    </div>`;
+    </details>`;
 }
 
 // Redraws the vault view when the date has changed since it was drawn.
@@ -356,7 +413,7 @@ async function start() {
   const stored = Boolean(token && passphrase);
 
   if (!catalog) {
-    app.innerHTML = '<p class="muted">Loading your perks</p>';
+    app.innerHTML = '<p class="muted loading">Loading your credits</p>';
     try {
       const res = await fetch('catalog.json');
       if (!res.ok) throw new Error('catalog');
@@ -373,7 +430,7 @@ async function start() {
 function boot() {
   start().catch(() => {
     closeVault();
-    app.innerHTML = `<h1>Perks</h1><p class="error" role="alert">${MESSAGES.start}</p>`;
+    app.innerHTML = `${masthead()}<p class="error" role="alert">${MESSAGES.start}</p>`;
   });
 }
 
