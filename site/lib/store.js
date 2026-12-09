@@ -1,4 +1,4 @@
-import { newKey, openVault, sealVault } from './crypto.js';
+import { CorruptVaultError, newKey, openVault, sealVault } from './crypto.js';
 import { emptyVault } from './vault.js';
 
 export class AuthError extends Error {
@@ -9,6 +9,12 @@ export class AuthError extends Error {
 }
 
 class ConflictError extends Error {}
+
+const isPlainObject = (value) => value !== null
+  && typeof value === 'object'
+  && Object.getPrototypeOf(value) === Object.prototype;
+
+const isVault = (value) => isPlainObject(value) && Array.isArray(value.usage) && isPlainObject(value.settings);
 
 export function createStore({ owner, repo, path, token, passphrase, fetchImpl = fetch, iterations }) {
   const repoUrl = `https://api.github.com/repos/${owner}/${repo}`;
@@ -21,6 +27,9 @@ export function createStore({ owner, repo, path, token, passphrase, fetchImpl = 
 
   // { vault, sha, keyInfo } after the first load
   let state = null;
+
+  // Settles when the latest update has settled. It never rejects.
+  let queue = Promise.resolve();
 
   async function load() {
     const res = await fetchImpl(fileUrl, { headers, cache: 'no-store' });
@@ -37,12 +46,18 @@ export function createStore({ owner, repo, path, token, passphrase, fetchImpl = 
     if (!res.ok) throw new Error(`GitHub read failed with status ${res.status}`);
 
     const body = await res.json();
+
+    // A directory at the path answers with a list and no content.
+    if (typeof body?.content !== 'string') throw new CorruptVaultError();
+
     const { vault, keyInfo } = await openVault(atob(body.content.replace(/\s/g, '')), passphrase);
     state = { vault, sha: body.sha, keyInfo };
     return vault;
   }
 
   async function write(vault) {
+    if (!isVault(vault)) throw new Error('Refusing to save an invalid vault');
+
     const body = { message: 'Update vault', content: btoa(await sealVault(vault, state.keyInfo)) };
     if (state.sha) body.sha = state.sha;
 
@@ -60,8 +75,7 @@ export function createStore({ owner, repo, path, token, passphrase, fetchImpl = 
     state = { ...state, vault, sha: saved.content.sha };
   }
 
-  // mutate is a pure function from vault to vault. It may run twice.
-  async function update(mutate) {
+  async function apply(mutate) {
     if (!state) await load();
     try {
       await write(mutate(state.vault));
@@ -76,6 +90,14 @@ export function createStore({ owner, repo, path, token, passphrase, fetchImpl = 
       }
     }
     return state.vault;
+  }
+
+  // mutate is a synchronous pure function from vault to vault. It may run twice.
+  // Updates run one at a time, each on the vault the previous one left.
+  function update(mutate) {
+    const run = queue.then(() => apply(mutate));
+    queue = run.catch(() => {});
+    return run;
   }
 
   return {
