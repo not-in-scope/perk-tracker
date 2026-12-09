@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CorruptVaultError, WrongPassphraseError } from '../site/lib/crypto.js';
 import { AuthError } from '../site/lib/store.js';
-import { errorMessage, readEnv, runJob } from '../tools/job.js';
+import { errorMessage, readEnv, readVaultFile, runJob } from '../tools/job.js';
 import { catalog, vaultWith } from './fixtures.js';
 
 const MISSING = 'PERKS_PASSPHRASE and PERKS_DATA_TOKEN must both be set';
@@ -89,4 +89,32 @@ test('the job reports nudges and leaves the digest out before the 20th', () => {
 test('the job includes the digest from the 20th through the 26th', () => {
   const out = runJob(catalog, vaultWith(), '2026-12-21');
   assert.equal(out.digest.subject, 'Perk tracker: 3 unused credits');
+});
+
+test('readEnv needs only the passphrase when the vault is a local file', () => {
+  assert.deepEqual(readEnv({ PERKS_PASSPHRASE: ' orbit-walnut-canyon-fiddle ' }, { needToken: false }), {
+    passphrase: 'orbit-walnut-canyon-fiddle',
+  });
+  assert.throws(() => readEnv({}, { needToken: false }), { name: 'MissingEnvError', message: 'PERKS_PASSPHRASE must be set' });
+});
+
+test('readVaultFile opens a sealed vault from disk', async () => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { newKey, sealVault } = await import('../site/lib/crypto.js');
+
+  const passphrase = 'orbit-walnut-canyon-fiddle';
+  const vault = { version: 1, settings: { anniversary: '09-14' }, usage: [] };
+  const dir = await mkdtemp(join(tmpdir(), 'perk-job-'));
+  const file = join(dir, 'vault.json');
+
+  try {
+    await writeFile(file, await sealVault(vault, await newKey(passphrase, 1000)));
+    assert.deepEqual(await readVaultFile(file, passphrase), vault);
+    await assert.rejects(readVaultFile(file, 'a-different-long-passphrase'), { name: 'WrongPassphraseError' });
+    await assert.rejects(readVaultFile(join(dir, 'missing.json'), passphrase), { name: 'MissingVaultError' });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
