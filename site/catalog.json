@@ -1,0 +1,16 @@
+{
+  "card": "Chase Sapphire Reserve",
+  "fee": 795,
+  "perks": [
+    { "id": "csr-lyft", "name": "Lyft credit", "amount": 10, "period": "monthly", "anchor": "calendar" },
+    { "id": "csr-doordash-restaurant", "name": "DoorDash promo (any order)", "amount": 15, "period": "monthly", "anchor": "calendar" },
+    { "id": "csr-doordash-other", "name": "DoorDash grocery and retail promos", "amount": 20, "period": "monthly", "anchor": "calendar" },
+    { "id": "csr-peloton", "name": "Peloton membership credit", "amount": 10, "period": "monthly", "anchor": "calendar" },
+    { "id": "csr-dining", "name": "Exclusive Tables dining credit", "amount": 150, "period": "semiannual", "anchor": "calendar" },
+    { "id": "csr-stubhub", "name": "StubHub credit", "amount": 150, "period": "semiannual", "anchor": "calendar" },
+    { "id": "csr-edit", "name": "The Edit hotel credit ($250 per stay)", "amount": 500, "period": "annual", "anchor": "calendar" },
+    { "id": "csr-select-hotels", "name": "Select hotels credit (2026 only)", "amount": 250, "period": "annual", "anchor": "calendar" },
+    { "id": "csr-travel", "name": "Travel credit", "amount": 300, "period": "annual", "anchor": "anniversary" },
+    { "id": "csr-global-entry", "name": "Global Entry fee credit", "amount": 120, "period": "rolling", "rollingYears": 4, "anchor": "calendar" }
+  ]
+}
