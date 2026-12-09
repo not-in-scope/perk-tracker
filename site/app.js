@@ -84,16 +84,16 @@ function showSetup(message = '', token = '') {
     <form id="setup" class="card setup-card">
       <div class="setup-head">
         <h2>Open your tracker</h2>
-        <p>Saved locally in this browser to unlock your encrypted vault in <code>${esc(DATA_REPO.repo)}</code>.</p>
+        <p>This browser saves both and uses them to unlock your encrypted file in <code>${esc(DATA_REPO.repo)}</code>.</p>
       </div>
       <p id="setup-error" class="error" role="alert"${message ? '' : ' hidden'}>${esc(message)}</p>
       <div class="field">
         <label for="token">GitHub token</label>
         <div class="input-wrap">
-          <input id="token" name="username" type="password" autocomplete="username" placeholder="github_pat_..." autocapitalize="none" spellcheck="false" value="${esc(token)}" required>
+          <input id="token" class="masked" name="username" autocomplete="username" placeholder="github_pat_..." autocapitalize="none" spellcheck="false" value="${esc(token)}" required>
           <button type="button" class="toggle-btn" data-toggle="token" aria-pressed="false">Show</button>
         </div>
-        <p class="hint">Fine-grained PAT with Contents read &amp; write.</p>
+        <p class="hint">A fine-grained token with Contents read and write access.</p>
       </div>
       <div class="field">
         <label for="passphrase">Passphrase</label>
@@ -370,8 +370,12 @@ app.addEventListener('click', (event) => {
   if (toggle) {
     const input = document.getElementById(toggle.dataset.toggle);
     if (!input) return;
-    const show = input.type === 'password';
-    input.type = show ? 'text' : 'password';
+
+    // The token stays a text field so password managers save it as the username.
+    const masksByStyle = input.id === 'token';
+    const show = masksByStyle ? input.classList.contains('masked') : input.type === 'password';
+    if (masksByStyle) input.classList.toggle('masked', !show);
+    else input.type = show ? 'text' : 'password';
     toggle.textContent = show ? 'Hide' : 'Show';
     toggle.setAttribute('aria-pressed', String(show));
     return;

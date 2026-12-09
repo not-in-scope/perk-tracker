@@ -228,6 +228,8 @@ input {
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
+input.masked:not(:placeholder-shown) { -webkit-text-security: disc; }
+
 input::placeholder { color: var(--muted); opacity: 0.7; }
 
 label { font-size: 13px; font-weight: 600; color: var(--muted); }
